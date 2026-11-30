@@ -383,7 +383,7 @@
 \DeclareFieldFormat{doi}{%   
 \mkbibacro{DOI}\addcolon\space   
 \ifhyperref     
-{\href{https://doi.org/#1}{\nolinkurl{#1}}}     
+{\hfil\penalty0\hfilneg\href{https://doi.org/#1}{\mbox{\nolinkurl{#1}}}}     
 {\nolinkurl{#1}}}
   %  
   \DefineBibliographyExtras{swedish}{%
