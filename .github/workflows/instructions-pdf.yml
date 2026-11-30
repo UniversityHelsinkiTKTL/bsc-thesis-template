@@ -1,0 +1,83 @@
+# Rebuilds the instruction documents (Instructions_*.tex) after every push to
+# main and publishes the PDFs as assets of a single, fixed GitHub release.
+#
+# Release assets never expire (unlike workflow artifacts, which are deleted
+# after at most 90 days and get a new URL on every run), and because the
+# release tag and file names never change, the download URLs stay the same:
+#
+#   https://github.com/<owner>/<repo>/releases/download/instructions/Instructions_english.pdf
+#   https://github.com/<owner>/<repo>/releases/download/instructions/Instructions_finnish.pdf
+#   https://github.com/<owner>/<repo>/releases/download/instructions/Instructions_swedish.pdf
+#
+# The PDFs are replaced only when every document builds successfully; if the
+# build fails, the previously published PDFs stay in place.
+
+name: Build instruction PDFs
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # needed to create/update the release and move its tag
+
+# Run one publish at a time; a newer push waits for the running one instead
+# of cancelling it halfway through an upload.
+concurrency:
+  group: instructions-pdf
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: instructions
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build PDFs with LuaLaTeX
+        uses: xu-cheng/latex-action@v4
+        with:
+          root_file: |
+            Instructions_english.tex
+            Instructions_finnish.tex
+            Instructions_swedish.tex
+          latexmk_use_lualatex: true
+          # \DocumentMetadata with PDF/UA-2 and MathML tagging needs a recent
+          # TeX Live. Bump this when moving to a newer TeX Live release.
+          texlive_version: 2026
+
+      - name: Check that all PDFs were produced
+        run: |
+          for f in Instructions_english.pdf Instructions_finnish.pdf Instructions_swedish.pdf; do
+            test -s "$f" || { echo "::error::$f was not produced"; exit 1; }
+          done
+          ls -l Instructions_*.pdf
+
+      - name: Publish PDFs to the fixed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          notes="Automatically built instruction documents for the CS thesis template.
+
+          Built from commit ${GITHUB_SHA} on $(date -u '+%Y-%m-%d %H:%M UTC').
+          These files are replaced every time the instructions are rebuilt on \`main\`; their download links do not change."
+
+          # Point the tag at the commit the PDFs were built from, so the
+          # release's source archives match the PDFs.
+          git push --force origin "${GITHUB_SHA}:refs/tags/${RELEASE_TAG}"
+
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            # Overwrite the existing assets; asset names (and URLs) stay the same.
+            gh release upload "$RELEASE_TAG" Instructions_*.pdf --clobber
+            gh release edit "$RELEASE_TAG" --notes "$notes"
+          else
+            gh release create "$RELEASE_TAG" Instructions_*.pdf \
+              --title "Thesis template instructions (latest build)" \
+              --notes "$notes" \
+              --latest=false
+          fi
