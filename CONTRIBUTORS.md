@@ -1,3 +1,3 @@
 Théo Salmenkivi-Friberg
-Emilia Oikkarinen
+Emilia Oikarinen
 Matti Nelimarkka
