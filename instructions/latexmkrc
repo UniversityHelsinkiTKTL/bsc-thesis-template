@@ -1,0 +1,4 @@
+$pdf_mode = 4;  # LuaLaTeX
+# add root to paths
+ensure_path('TEXINPUTS', '..');
+ensure_path('BIBINPUTS', '..');
